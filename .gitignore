@@ -9,6 +9,7 @@ __pycache__/
 build/
 dist/
 /Neuro Image Viewer.app/
+/Neuro Processor.app/
 
 # Keep acquired data and generated results local.
 /data/

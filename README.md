@@ -9,3 +9,4 @@ Each tool has its own installation instructions and dependencies. Open the guide
 | Tool | What it does | Documentation |
 | --- | --- | --- |
 | Neuro_visualizer (Neuro Image Viewer) | Browse TIFF movies, overlay channels, compare recordings side by side, and export calibrated images. | [Installation and usage guide](Neuro_visualizer/README.md) |
+| Neuro_processor | Validate recording folders, join TIFF chunks by channel, and create calibrated mean, SD, maximum and local-correlation images. | [Installation and usage guide](Neuro_processor/README.md) |

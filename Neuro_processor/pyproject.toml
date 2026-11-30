@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "neuro-processor"
+version = "0.1.0"
+description = "Prepare channel movies and quantitative projections from fluorescence microscopy TIFFs"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=1.24",
+    "tifffile>=2024.5.22",
+    "pyobjc-framework-Cocoa>=10; sys_platform == 'darwin'",
+]
+
+[project.optional-dependencies]
+codecs = ["imagecodecs"]
+
+[project.scripts]
+neuro-process = "neuro_processor.app:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
