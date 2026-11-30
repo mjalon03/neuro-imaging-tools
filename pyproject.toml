@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "neuro-imaging-tools"
+version = "0.1.0"
+description = "Local tools for inspecting functional fluorescence microscopy images"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["numpy>=1.24", "tifffile>=2024.5.22", "Pillow>=10.1"]
+
+[project.optional-dependencies]
+codecs = ["imagecodecs"]
+
+[project.scripts]
+neuro-view = "neuro_imaging_tools.viewer:main"
+
+[tool.setuptools]
+packages = ["neuro_imaging_tools"]
