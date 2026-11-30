@@ -1,0 +1,13 @@
+.DS_Store
+.env
+.env.*
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Keep acquired data and generated results local.
+/data/
+/outputs/
+*.tif
+*.tiff
