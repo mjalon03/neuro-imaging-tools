@@ -1,5 +1,7 @@
 # Neuro Imaging Tools
 
+The [Neuro_visualizer](Neuro_visualizer/) folder contains the Neuro Image Viewer source code.
+
 ## Neuro Image Viewer
 
 Use Neuro Image Viewer to browse raw or motion-corrected fluorescence recordings on your computer. Open a TIFF movie to inspect individual frames, or open a mean TIFF to inspect a single projection. You can adjust each channel, overlay channels from one recording, compare two recordings side by side, and export the displayed frame.

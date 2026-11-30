@@ -18,3 +18,4 @@ neuro-view = "neuro_imaging_tools.viewer:main"
 
 [tool.setuptools]
 packages = ["neuro_imaging_tools"]
+package-dir = {neuro_imaging_tools = "Neuro_visualizer"}
