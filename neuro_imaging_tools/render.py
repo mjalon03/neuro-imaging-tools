@@ -110,13 +110,20 @@ def render_frame(frame, display):
     return Image.fromarray(rgb)
 
 
-def draw_scale(image, bar):
-    if not bar["visible"]:
-        return
+@lru_cache(maxsize=16)
+def label_mask(label, size, weight, width, height):
+    # Rasterize just the glyphs at higher resolution, then filter their edges.
+    font = label_font(size * 4, weight)
+    left, top, right, bottom = font.getbbox(label)
+    mask = Image.new("L", (right - left, bottom - top))
+    ImageDraw.Draw(mask).text((-left, -top), label, font=font, fill=255)
+    return mask.resize((width, height), Image.Resampling.LANCZOS)
+
+
+def scale_geometry(width, height, bar):
     spacing, length = bar["pixelSizeUm"], bar["lengthUm"]
     if not spacing or not length or min(spacing, length) <= 0:
         raise ValueError("Enter a positive pixel size and scale-bar length.")
-    width, height = image.size
     size, thickness = bar["labelSizePx"], bar["thicknessPx"]
     if not (1 <= size <= height and 1 <= thickness <= height):
         raise ValueError("Check the label size and bar thickness in image pixels.")
@@ -126,18 +133,67 @@ def draw_scale(image, bar):
     pixels = round(exact)
     font = label_font(size, bar["weight"])
     label = f"{length:g} µm"
-    draw = ImageDraw.Draw(image)
-    x0, y0, x1, y1 = draw.textbbox((0, 0), label, font=font)
+    x0, y0, x1, y1 = font.getbbox(label)
     block_width = max(pixels, x1 - x0)
     block_height = y1 - y0 + max(2, round(size / 4)) + thickness
-    margin = max(4, round(width * .035))
+    margin = max(1, round(min(width, height) * .035))
     if block_width + margin * 2 > width or block_height + margin * 2 > height:
         raise ValueError("The scale bar or label is too large for this image.")
     corner = bar["position"]
     left = width - margin - block_width if corner.endswith("right") else margin
-    top = height - margin - block_height if corner.startswith("bottom") else margin
+    top = margin
+    if corner.startswith("bottom"):
+        bottom_margin = max(margin, math.ceil(size / 2) + thickness)
+        bottom_margin = min(bottom_margin, (height - block_height) // 2)
+        top = height - bottom_margin - block_height
+    label_left = left + (block_width - (x1 - x0)) // 2
+    line_left = left + (block_width - pixels) // 2
+    return (label_left, top, x1 - x0, y1 - y0), (line_left, top + block_height - thickness, pixels, thickness)
+
+
+def scale_defaults(image, spacing):
+    """Choose a readable 1/2/5 length and high-contrast corner on the initial display."""
+    width, height = image.size
+    short = min(width, height)
+    bar = {"pixelSizeUm": spacing, "lengthUm": 100., "labelSizePx": max(6, round(short * 15 / 512)),
+           "thicknessPx": max(1, round(short / 256)), "position": "bottom-right",
+           "color": "#ffffff", "weight": "Semibold", "visible": False}
+    if spacing is None:
+        return bar
+    target = max(1, min(.18 * width, .5 * height)) * spacing
+    if not math.isfinite(target):
+        return bar
+    decade = 10. ** math.floor(math.log10(target))
+    lengths = [n * decade for n in (1, 2, 5, 10) if spacing <= n * decade <= width * spacing]
+    bar["lengthUm"] = min(lengths, key=lambda n: abs(math.log(n / target))) if lengths else spacing
+    try:
+        scale_geometry(width, height, bar)
+    except ValueError:
+        # Keep tiny images viewable when a legible annotation cannot fit.
+        return bar
+    best = -1.
+    for corner in ("bottom-right", "bottom-left", "top-right", "top-left"):
+        text, line = scale_geometry(width, height, {**bar, "position": corner})
+        area = (min(text[0], line[0]), text[1], max(text[0] + text[2], line[0] + line[2]), line[1] + line[3])
+        dark, light = np.percentile(np.asarray(image.crop(area).convert("L")), (10, 90))
+        for color, contrast in (("#ffffff", 255 - light), ("#000000", dark)):
+            if contrast > best:
+                best = contrast
+                bar.update(position=corner, color=color)
+    bar["visible"] = True
+    return bar
+
+
+def draw_scale(image, bar, source_size=None):
+    if not bar["visible"]:
+        return
+    width, height = source_size or image.size
+    (left, top, tw, th), (x, y, pixels, thickness) = scale_geometry(width, height, bar)
+    sx, sy = image.width / width, image.height / height
+    mask = label_mask(f"{bar['lengthUm']:g} µm", max(1, round(bar["labelSizePx"] * sy)), bar["weight"],
+                      max(1, round(tw * sx)), max(1, round(th * sy)))
     color = bar["color"]
-    draw.text((left + (block_width - (x1 - x0)) // 2 - x0, top - y0), label, font=font, fill=color)
-    x = left + (block_width - pixels) // 2
-    y = top + block_height - thickness
-    draw.rectangle((x, y, x + pixels - 1, y + thickness - 1), fill=color)
+    image.paste(color, (round(left * sx), round(top * sy)), mask)
+    x0, y0 = round(x * sx), round(y * sy)
+    image.paste(color, (x0, y0, max(x0 + 1, round((x + pixels) * sx)),
+                        max(y0 + 1, round((y + thickness) * sy))))

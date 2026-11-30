@@ -1,6 +1,7 @@
 """TIFF inspection and calibration for microscopy displays."""
 
 import math
+from pathlib import Path
 import xml.etree.ElementTree as ET
 
 import tifffile
@@ -59,11 +60,91 @@ def read_calibration(tiff, page):
     return None, None
 
 
+def prairie_frames(xml):
+    """Yield each frame with its scan, sequence and frame settings resolved."""
+    parents = []
+    scan = {}
+    sequence = {}
+    cycle = None
+    for event, node in ET.iterparse(xml, events=("start", "end")):
+        if event == "start":
+            if not parents and node.tag != "PVScan":
+                return
+            parents.append(node)
+            if node.tag == "Sequence":
+                cycle = int(node.get("cycle", "0"))
+                sequence = scan.copy()
+            continue
+
+        parents.pop()
+        parent = parents[-1] if parents else None
+        if node.tag == "PVStateShard" and parent is not None:
+            if parent.tag in ("PVScan", "Sequence"):
+                settings = scan if parent.tag == "PVScan" else sequence
+                settings.update(prairie_geometry(node))
+        elif node.tag == "Frame" and parent is not None and parent.tag == "Sequence":
+            shard = node.find("PVStateShard")
+            geometry = sequence if shard is None else sequence | prairie_geometry(shard)
+            yield cycle, node, geometry
+            parent.remove(node)
+        elif node.tag == "Sequence":
+            node.clear()
+
+
+def prairie_geometry(shard):
+    geometry = {}
+    for state in shard.findall("PVStateValue"):
+        key = state.get("key")
+        if key in ("pixelsPerLine", "linesPerFrame"):
+            geometry[key] = positive_number(state.get("value"))
+        elif key == "micronsPerPixel":
+            x = state.find("IndexedValue[@index='XAxis']")
+            if x is not None:
+                geometry["spacing"] = positive_number(x.get("value"))
+    return geometry
+
+
+def consolidated_spacing(source):
+    """Match a consolidated ImageJ movie to its original PrairieView acquisition."""
+    xml = source.path.with_suffix(".xml")
+    if not xml.is_file():
+        return None
+    labels = (source.tiff.imagej_metadata or {}).get("Labels")
+    if not isinstance(labels, list) or not labels or len(labels) != source.page_count:
+        return None
+    if len(set(labels)) != len(labels):
+        return None
+    height, width = source.shape
+    channel = spacing = None
+    count = 0
+    try:
+        for _, frame, geometry in prairie_frames(xml):
+            if (count >= len(labels) or geometry.get("pixelsPerLine") != width
+                    or geometry.get("linesPerFrame") != height):
+                return None
+            value = geometry.get("spacing")
+            if value is None or (spacing is not None and not math.isclose(value, spacing, rel_tol=1e-5)):
+                return None
+            spacing = value if spacing is None else spacing
+            matches = [f for f in frame.findall("File")
+                       if f.get("filename") == labels[count] and f.get("page", "1") == "1"]
+            if len(matches) != 1 or not matches[0].get("channel"):
+                return None
+            if channel is None:
+                channel = matches[0].get("channel")
+            if matches[0].get("channel") != channel:
+                return None
+            count += 1
+    except (ET.ParseError, OSError, ValueError):
+        return None
+    return spacing if count == len(labels) else None
+
+
 class TiffSource:
     """An open TIFF for reading one physical image page at a time."""
 
     def __init__(self, source):
-        self.path = source
+        self.path = Path(source)
         self._page_count = None
         # Read physical TIFF pages. Vendor OME companion files are optional for display.
         self.tiff = tifffile.TiffFile(source, is_ome=False)
@@ -73,6 +154,10 @@ class TiffSource:
             self.shape = first.shape
             self.dtype = str(first.dtype)
             self.spacing, self.calibration = read_calibration(self.tiff, first)
+            if self.spacing is None:
+                self.spacing = consolidated_spacing(self)
+                if self.spacing is not None:
+                    self.calibration = f"PrairieView XML (matched stack): {self.path.with_suffix('.xml').name}"
         except Exception:
             self.close()
             raise

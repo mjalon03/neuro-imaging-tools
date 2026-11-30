@@ -11,14 +11,23 @@ from threading import Event, Thread
 import tkinter as tk
 from tkinter import colorchooser, filedialog, messagebox, ttk
 
-from PIL import Image, ImageChops, ImageTk
+from PIL import Image, ImageChops, ImageDraw, ImageTk
 
-from .render import DEFAULT_PERCENTILES, auto_bounds, draw_scale, fiji_bounds, render_frame
+from .render import DEFAULT_PERCENTILES, auto_bounds, draw_scale, fiji_bounds, render_frame, scale_defaults
 from .recordings import Recording, RecordingSource
 
 
 PRESETS = {"Grayscale": "#ffffff", "Red": "#ff0000", "Green": "#00ff00",
            "Blue": "#4080ff", "Cyan": "#00ffff", "Magenta": "#ff00ff", "Amber": "#ffbf40"}
+
+
+def switch_icon(root, enabled):
+    image = Image.new("RGBA", (144, 80))
+    draw = ImageDraw.Draw(image)
+    draw.rounded_rectangle((2, 2, 141, 77), radius=38, fill="#34744e" if enabled else "#737373")
+    left = 70 if enabled else 10
+    draw.ellipse((left, 10, left + 60, 69), fill="white")
+    return ImageTk.PhotoImage(image.resize((36, 20), Image.Resampling.LANCZOS), master=root)
 
 
 def read_recording(recording, channels, requests, events, cancelled):
@@ -73,6 +82,8 @@ class Viewer:
         self.path = self.spacing = self.calibration = None
         self.draw_job = self.photo = None
         self.preview_source = None
+        self.unannotated = None
+        self.scale_pending = False
         self.preview_origin = None
         self.preview_progress = 1.
         self.page = self.count = 0
@@ -141,8 +152,14 @@ class Viewer:
         self.fiji_divisor = 0
         self.section("Scale bar")
         self.bar_on = tk.BooleanVar(value=False)
-        ttk.Checkbutton(self.side, text="Show scale bar", variable=self.bar_on,
-                        command=self.schedule_draw).grid(row=self.row, columnspan=2, sticky="w")
+        self.switch_off, self.switch_on = (switch_icon(root, on) for on in (False, True))
+        style = ttk.Style(root)
+        style.layout("ScaleSwitch.TCheckbutton", style.layout("Toolbutton"))
+        self.scale_switch = ttk.Checkbutton(self.side, text="Show scale bar", variable=self.bar_on,
+                                           style="ScaleSwitch.TCheckbutton", compound="left", takefocus=True,
+                                           image=(self.switch_off, "selected", self.switch_on),
+                                           command=self.schedule_draw)
+        self.scale_switch.grid(row=self.row, columnspan=2, sticky="w")
         self.row += 1
         self.field("spacing", "Pixel size (µm/px)", "")
         self.field("length", "Length (µm)", "100")
@@ -152,6 +169,7 @@ class Viewer:
         self.field("size", "Label size (px)", "15")
         self.field("weight", "Label weight", "Semibold", ["Regular", "Medium", "Semibold", "Bold"])
         self.bar_button = self.action("Bar color…", self.choose_bar_color)
+        self.action("Auto scale bar", self.auto_scale_bar)
         self.export_buttons = []
         if not self.workspace_panel:
             self.section("Export overlay")
@@ -279,6 +297,10 @@ class Viewer:
             self.bar_color = color
             self.schedule_draw()
 
+    def auto_scale_bar(self):
+        self.scale_pending = True
+        self.schedule_draw()
+
     def choose_file(self):
         name = filedialog.askopenfilename(parent=self.root, filetypes=[
             ("TIFF images", "*.tif *.tiff *.TIF *.TIFF *.btf *.tf8"), ("All files", "*")])
@@ -316,6 +338,8 @@ class Viewer:
 
     def show_recording(self, recording, channels):
         self.stop_reader()
+        if recording != self.recording or self.frame is None:
+            self.scale_pending = True
         self.cancelled = Event()
         self.recording = recording
         self.loaded_channels = tuple(channels)
@@ -333,7 +357,7 @@ class Viewer:
         self.path = recording.channels[channels[0]][0][1]
         self.fiji_divisor = 0
         self.page = self.count = 0
-        self.frame = self.rendered = self.settings = None
+        self.frame = self.rendered = self.settings = self.unannotated = None
         self.busy = True
         self.enable_export(False)
         self.navigation()
@@ -360,11 +384,8 @@ class Viewer:
                 self.busy = False
                 height, width = self.frame.shape
                 self.title.configure(text=f"{self.recording.name}  ·  {width} × {height}")
-                self.vars["spacing"].set("" if self.spacing is None else str(self.spacing))
-                self.bar_on.set(self.spacing is not None)
-                length = 100 if self.spacing is None or self.spacing * width >= 110 else self.spacing * width / 5
-                self.vars["length"].set(f"{length:.3g}")
-                self.vars["size"].set(max(10, round(15 * min(width, height) / 512)))
+                if self.scale_pending:
+                    self.vars["spacing"].set("" if self.spacing is None else str(self.spacing))
                 self.status.configure(text="Indexing TIFF pages…")
                 if not restore_style:
                     self.auto_contrast()
@@ -549,7 +570,7 @@ class Viewer:
                 raise ValueError(f"Enter a finite number for {key}.")
             return value
 
-        self.settings = self.rendered = None
+        self.settings = self.rendered = self.unannotated = None
         self.enable_export(False)
         try:
             display = {key: number(key) for key in ("black", "white", "gamma")}
@@ -568,12 +589,26 @@ class Viewer:
                 layers.append({"channel": channel, "file": str(path), "page": page,
                                "display": style, "autoContrast": contrast})
             spacing = number("spacing", optional=True)
+            if self.scale_pending and image is not None:
+                if spacing is not None and spacing <= 0:
+                    raise ValueError("Enter a positive pixel size.")
+                defaults = scale_defaults(image, spacing)
+                self.scale_pending = False
+                self.vars["length"].set(str(defaults["lengthUm"]))
+                self.vars["thickness"].set(defaults["thicknessPx"])
+                self.vars["size"].set(defaults["labelSizePx"])
+                self.vars["weight"].set(defaults["weight"])
+                self.vars["position"].set(defaults["position"])
+                self.bar_color = defaults["color"]
+                self.bar_on.set(defaults["visible"])
             bar = {"visible": self.bar_on.get(), "pixelSizeUm": spacing,
                    "calibration": self.calibration if spacing == self.spacing else "Manual",
                    "lengthUm": number("length"), "position": self.vars["position"].get(),
                    "thicknessPx": int(self.vars["thickness"].get()), "labelSizePx": int(self.vars["size"].get()),
                    "weight": self.vars["weight"].get(), "color": self.bar_color}
-            if image is not None:
+            if image is not None and bar["visible"]:
+                self.unannotated = image
+                image = image.copy()
                 draw_scale(image, bar)
         except (ValueError, OverflowError) as error:
             self.preview()
@@ -648,7 +683,12 @@ class Viewer:
             x, y = old_x + (x - old_x) * t, old_y + (y - old_y) * t
             size = round(old_width + (size[0] - old_width) * t), round(old_height + (size[1] - old_height) * t)
         if self.preview_source is not self.rendered or size != (self.photo.width(), self.photo.height()):
-            photo = ImageTk.PhotoImage(self.rendered.resize(size, Image.Resampling.NEAREST))
+            if self.unannotated is not None and size != self.rendered.size:
+                preview = self.unannotated.resize(size, Image.Resampling.NEAREST)
+                draw_scale(preview, self.settings["scaleBar"], self.rendered.size)
+            else:
+                preview = self.rendered.resize(size, Image.Resampling.NEAREST)
+            photo = ImageTk.PhotoImage(preview)
             self.canvas.itemconfigure(self.image_item, image=photo)
             self.photo = photo
             self.preview_source = self.rendered

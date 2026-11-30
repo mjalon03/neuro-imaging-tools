@@ -7,9 +7,8 @@ import math
 import os
 from pathlib import Path
 import re
-import xml.etree.ElementTree as ET
 
-from .tiff_source import TiffSource, positive_number
+from .tiff_source import TiffSource, prairie_frames
 
 TIFF_SUFFIXES = {".tif", ".tiff", ".btf", ".tf8"}
 CHANNEL = re.compile(r"(?:^|[_ .-])ch(?:annel)?[ _-]*(\d+)(?=$|[_ .-])", re.I)
@@ -116,33 +115,29 @@ class RecordingSource:
             return
         available = {ch: {p.name: p for _, p in rec.channels[ch]} for ch in self.channels}
         timeline = []
-        active = False
-        for event, node in ET.iterparse(rec.xml, events=("start", "end")):
-            if node.tag == "Sequence":
-                active = event == "start" and int(node.get("cycle", "0")) == rec.cycle
-            elif event == "end" and node.tag == "Frame":
-                if active:
-                    refs = {}
-                    for file in node.findall("File"):
-                        ch = "Ch" + file.get("channel", "")
-                        if ch not in available:
-                            continue
-                        path = available[ch].get(file.get("filename"))
-                        page = int(file.get("page", "1"))
-                        if ch in refs or path is None or page < 1:
-                            raise ValueError(f"Invalid or missing {ch} TIFF reference in {rec.xml.name}.")
-                        refs[ch] = (path, page)
-                    if any(ch not in refs for ch in self.channels):
-                        raise ValueError(f"Missing channel in acquisition frame {node.get('index')}.")
-                    timeline.append(refs)
-                node.clear()
-            elif event == "end" and node.tag == "PVStateValue" and node.get("key") == "micronsPerPixel":
-                x = node.find("IndexedValue[@index='XAxis']")
-                spacing = positive_number(x.get("value")) if x is not None else None
-                if spacing:
-                    if self.spacing and not math.isclose(self.spacing, spacing, rel_tol=1e-5):
-                        raise ValueError("Horizontal pixel spacing changes within the recording.")
-                    self.spacing, self.calibration = spacing, "PrairieView XML"
+        for cycle, node, geometry in prairie_frames(rec.xml):
+            if cycle != rec.cycle:
+                continue
+            refs = {}
+            for file in node.findall("File"):
+                ch = "Ch" + file.get("channel", "")
+                if ch not in available:
+                    continue
+                path = available[ch].get(file.get("filename"))
+                page = int(file.get("page", "1"))
+                if ch in refs or path is None or page < 1:
+                    raise ValueError(f"Invalid or missing {ch} TIFF reference in {rec.xml.name}.")
+                refs[ch] = (path, page)
+            if any(ch not in refs for ch in self.channels):
+                raise ValueError(f"Missing channel in acquisition frame {node.get('index')}.")
+            spacing = geometry.get("spacing")
+            if not timeline:
+                self.spacing = spacing
+                self.calibration = "PrairieView XML" if spacing is not None else None
+            elif (spacing is None) != (self.spacing is None) or (
+                    spacing is not None and not math.isclose(spacing, self.spacing, rel_tol=1e-5)):
+                raise ValueError("Horizontal pixel spacing changes within the recording.")
+            timeline.append(refs)
         if not timeline:
             raise ValueError(f"No frames for cycle {rec.cycle} in {rec.xml.name}.")
         self.timeline = timeline
