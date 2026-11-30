@@ -1,8 +1,0 @@
-#!/bin/sh
-set -eu
-cd "$(dirname "$0")/../../.."
-if [ ! -x ".venv/bin/python" ]; then
-    /usr/bin/osascript -e 'display alert "Neuro Image Viewer" message "Install the project environment using the README, then open the app again."'
-    exit 1
-fi
-exec .venv/bin/python -m neuro_imaging_tools.viewer "$@"

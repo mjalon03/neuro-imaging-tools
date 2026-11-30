@@ -8,6 +8,7 @@ __pycache__/
 *.egg-info/
 /build/
 /dist/
+/Neuro Image Viewer.app/
 
 # Keep acquired data and generated results local.
 /data/

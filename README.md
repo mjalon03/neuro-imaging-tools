@@ -2,37 +2,51 @@
 
 ## Neuro Image Viewer
 
-A Python desktop viewer for folders of channel-separated TIFF recordings, individual grayscale images and stacks, including raw and motion-corrected calcium and voltage imaging data. Tk provides the window, tifffile reads physical pages, NumPy maps measured intensities to display colors, and Pillow renders the preview and PNG. Fiji is optional. The viewer can read calibrated mean projections exported by Fiji.
+Use Neuro Image Viewer to browse raw or motion-corrected fluorescence recordings on your computer. Open a TIFF movie to inspect individual frames, or open a mean TIFF to inspect a single projection. You can adjust each channel, overlay channels from one recording, compare two recordings side by side, and export the displayed frame.
 
-### Launch
+### Prerequisites
 
-On a Mac with the project environment installed, double-click **Neuro Image Viewer.app** in this folder and choose **Add folder…**. Keep the launcher in the repository alongside the environment. You can also start the viewer from the activated environment on macOS, Windows, or Linux:
+| Component | When you need it |
+| --- | --- |
+| Python 3.11 or newer, with Tkinter and Tk | Required to run the desktop window. On macOS or Linux, check with `python3 --version` and `python3 -m tkinter`. On Windows, use `py -3 --version` and `py -3 -m tkinter`. The Tk check should open a small window, which you can then close. If it fails, install Tk support for that Python interpreter before continuing. |
+| NumPy, tifffile, Pillow | Installed automatically by the setup command below. |
+| Fiji / ImageJ | Optional. The viewer opens TIFFs directly and computes **Fiji Auto** contrast in Python. You only need Fiji if you choose to use it for a separate task such as creating a mean projection. |
+| imagecodecs | Optional. Some compressed TIFFs require it. If you get a missing-codec error, repeat the pip install command below with `".[codecs]"` in place of the final `.`. |
 
-```sh
-neuro-view
-neuro-view "/path/to/recordings"
-neuro-view "/path/to/image-or-stack.tif"
-```
+### Install and launch
 
-### Install
+From the GitHub repository, choose **Code → Download ZIP** and extract it, or clone the repository with Git. Open Terminal or PowerShell **in the extracted or cloned folder containing `pyproject.toml`**. Run the commands for your operating system.
 
-Use Python 3.11 or later with Tk support. Running `python3 -m tkinter` should open a small test window. From this repository:
+**macOS or Linux — Terminal**
 
 ```sh
 python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install .
+.venv/bin/python -m pip install .
+.venv/bin/neuro-view
 ```
 
-On Windows, activate with `.venv\Scripts\activate`. Some compressed TIFFs require additional codecs. Install those with `python -m pip install ".[codecs]"`.
+**Windows — PowerShell**
 
-### Browse recordings
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install .
+.\.venv\Scripts\neuro-view.exe
+```
 
-1. Open **Library → Add folder…** and select a recording folder or its parent. Click a recording to open it. Scroll the sidebar with the trackpad, mouse wheel or scrollbar. Click a folder heading to fold its list, drag the sidebar divider to resize it, or use the chevron to collapse it.
-2. **Merge channels for display.** In **View**, each channel under **Overlay channels** has an eye icon. An open eye means visible and a crossed-out eye means hidden. All channels start visible. Click an eye to toggle its channel at the current frame. For the 007 mean TIFFs, select `007_raw_mean` and leave both **Ch1** and **Ch2** visible. RGB colors add up to a maximum of 255 per component. An empty selection clears the overlay.
-3. **Edit individual channels.** Click a channel **name** in either mode to open its single-channel editor. The preview and **Export channel** use only that channel, even if its eye is closed in View. Color, intensity limits, gamma and auto contrast apply to the selected channel. Scale bar settings apply across the recording.
-4. Return to **View** to see the overlay with your previous eye selections and updated channel settings. **Export overlay → Save PNG…** saves the visible channels at native resolution. **Save settings…** records their source TIFFs, pages and display settings. The source TIFFs remain read-only.
-5. **Compare recordings** opens a second recording alongside the first. Click an image to target its channel list and exports. Each recording has independent frame navigation. Edit opens the selected recording’s channel editor, and View returns to the comparison. **Compare recordings → End comparison** keeps the selected recording on screen. Spatial registration and stimulus-time alignment are separate processing steps.
+For later sessions, open the same folder and run just the last command. You can also append a quoted path to a recording folder or an individual TIFF to open it directly.
+
+### Open your first recording
+
+1. **Choose a folder.** In the viewer, click **Library → Add folder…**. For a first look, choose the folder containing one recording’s TIFF files. Keep channel files, numbered chunks and any matching PrairieView XML together in their acquisition folders. For a single mean TIFF, select its containing folder.
+2. **Pick a recording and frame.** Click the recording name under **Recordings**. A movie opens at frame 1. Drag the **Page** slider and release it, or enter a page number and press **Return**. A single-page mean TIFF has one image to view.
+3. **Inspect or edit channels.** **View** starts with all channels visible. Click an eye to show or hide its channel in the overlay. Click a channel **name** to open **Edit**, which shows that channel alone. Adjust its color, black point, white point or gamma, then return to **View** to see the result with your previous eye selections. Scale bar settings apply across the recording.
+4. **Export the displayed frame.** In **View**, choose **Export overlay → Save PNG…** to save the visible channels at native resolution. In **Edit**, **Export channel** saves the selected channel. Choose **Save settings…** to record the source TIFFs, page numbers and display settings. The original TIFFs are opened read-only.
+
+### Browse and compare recordings
+
+- Add a parent folder to browse multiple recordings. Scroll the Library, click a folder heading to fold its list, drag the divider to resize it, or use the chevron to collapse it.
+- Choose **Compare recordings** to open a second recording alongside the first. Click an image to select its channels and exports. Each recording has independent frame navigation. **Edit** opens the selected channel, and **View** returns to the comparison. **End comparison** keeps the selected recording on screen. Spatial registration and stimulus-time alignment are separate processing steps.
+- The overlay adds the visible channels’ RGB values up to 255 per component. Hiding every channel clears the overlay.
 
 **Folder conventions.** For PrairieView acquisition names such as `TSeries_gratings-007_Cycle00001_Ch2_000002.ome.tif`, the viewer groups files by folder and cycle. When the matching acquisition XML is present, it uses each frame's channel, filename and physical page references, plus the horizontal pixel calibration when available. Folder scans skip hidden entries and `References` subfolders.
 
