@@ -2,6 +2,8 @@
 
 Tools for working with fluorescence microscopy recordings, including neuronal calcium, astrocyte calcium, and voltage imaging.
 
+Each tool has its own installation instructions and dependencies. Open the guide for the tool you want to install.
+
 ## Tools
 
 | Tool | What it does | Documentation |

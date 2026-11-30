@@ -13,7 +13,7 @@ Use Neuro Image Viewer to browse raw or motion-corrected fluorescence recordings
 
 ## Install and launch
 
-Download the repository using **Code → Download ZIP** and extract it, or clone it with Git. Open Terminal or PowerShell in the repository root, which contains `pyproject.toml`. If you are already inside `Neuro_visualizer`, run `cd ..` first. Then run the commands for your operating system.
+Download and extract the repository or clone it with Git. From the repository root, run `cd Neuro_visualizer` in Terminal or PowerShell. If you already have the tool folder on its own, open your terminal there. Run the commands below in the folder containing this README and `pyproject.toml`.
 
 **macOS or Linux — Terminal**
 

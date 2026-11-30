@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "neuro-imaging-tools"
 version = "0.1.0"
-description = "Local tools for inspecting functional fluorescence microscopy images"
+description = "Desktop viewer for fluorescence microscopy TIFF recordings"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = ["numpy>=1.24", "tifffile>=2024.5.22", "Pillow>=10.1"]
@@ -18,4 +18,4 @@ neuro-view = "neuro_imaging_tools.viewer:main"
 
 [tool.setuptools]
 packages = ["neuro_imaging_tools"]
-package-dir = {neuro_imaging_tools = "Neuro_visualizer"}
+package-dir = {"" = "src"}
