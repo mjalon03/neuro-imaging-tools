@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "neuro-motion-correction"
+version = "0.1.0"
+description = "Frame-preserving motion correction of single- and multichannel fluorescence movies"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["neuro-processor>=0.1,<0.2", "numpy>=1.24", "scipy>=1.11", "Pillow>=9.1", "scikit-image>=0.22", "tifffile>=2024.5.22"]
+
+[project.scripts]
+neuro-motion = "neuro_motion_correction.app:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"neuro_motion_correction.backends" = ["StackRegBridge.java"]

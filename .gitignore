@@ -8,11 +8,11 @@ __pycache__/
 *.egg-info/
 build/
 dist/
-/Neuro Image Viewer.app/
-/Neuro Processor.app/
+*.app/
 
 # Keep acquired data and generated results local.
 /data/
 /outputs/
 *.tif
 *.tiff
+/Neuro_motion_correction/.backends/

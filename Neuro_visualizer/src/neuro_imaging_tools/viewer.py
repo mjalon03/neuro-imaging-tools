@@ -13,7 +13,7 @@ from tkinter import colorchooser, filedialog, messagebox, ttk
 
 from PIL import Image, ImageChops, ImageDraw, ImageTk
 
-from .render import DEFAULT_PERCENTILES, auto_bounds, draw_scale, fiji_bounds, render_frame, scale_defaults
+from .render import DEFAULT_PERCENTILES, auto_bounds, draw_scale, fiji_bounds, mask_missing_pixels, render_frame, scale_defaults
 from .recordings import Recording, RecordingSource
 
 
@@ -588,6 +588,8 @@ class Viewer:
                 path, page = self.refs[channel]
                 layers.append({"channel": channel, "file": str(path), "page": page,
                                "display": style, "autoContrast": contrast})
+            if image is not None:
+                image = mask_missing_pixels(image, [self.planes[layer["channel"]] for layer in layers])
             spacing = number("spacing", optional=True)
             if self.scale_pending and image is not None:
                 if spacing is not None and spacing <= 0:
@@ -624,6 +626,7 @@ class Viewer:
         self.settings = {"source": source.name, "sourcePage": local_page, "page": self.page,
                          "display": primary_layer["display"], "autoContrast": primary_layer["autoContrast"], "scaleBar": bar}
         self.settings.update(recording=self.recording.name, layers=layers,
+                             missingPixels="transparent where all displayed channels are nonfinite",
                              frameMapping=(str(self.recording.xml) if self.recording.xml
                                            else "Physical page order within numbered chunks"),
                              composition="additive RGB" if len(layers) > 1 else "single")

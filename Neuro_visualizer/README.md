@@ -44,7 +44,7 @@ For later sessions, open the same folder and run just the last command. You can 
 
 - Add a parent folder to browse multiple recordings. Scroll the Library, click a folder heading to fold its list, drag the divider to resize it, or use the chevron to collapse it.
 - Choose **Compare recordings** to open a second recording alongside the first. Click an image to select its channels and exports. Each recording has independent frame navigation. **Edit** opens the selected channel, and **View** returns to the comparison. **End comparison** keeps the selected recording on screen. Spatial registration and stimulus-time alignment are separate processing steps.
-- The overlay adds the visible channels’ RGB values up to 255 per component. Hiding every channel clears the overlay.
+- The overlay adds the visible channels’ RGB values up to 255 per component. Hiding every channel clears the overlay. Pixels with no finite value in any visible channel are transparent in the viewer and exported PNG. Measured zero-intensity pixels keep their display color.
 
 **Folder conventions.** For PrairieView acquisition names such as `TSeries_gratings-007_Cycle00001_Ch2_000002.ome.tif`, the viewer groups files by folder and cycle. When the matching acquisition XML is present, it uses each frame's channel, filename and physical page references, plus the horizontal pixel calibration when available. Folder scans skip hidden entries and `References` subfolders.
 

@@ -41,7 +41,28 @@ class RecordingTests(unittest.TestCase):
         self.assertEqual(image_bytes(single_job, products), image_bytes(single_job, ["mean"]))
         output = run(jobs, products, self.root / "out")
         self.assertEqual(sorted(p.name for p in output.rglob("*.tif")),
-                         ["sample_Ch1_raw_mean.tif", "sample_Ch1_raw_movie.tif", "sample_Ch2_raw_mean.tif"])
+                         ["sample_Ch1_unknown_mean.tif", "sample_Ch1_unknown_movie.tif", "sample_Ch2_unknown_mean.tif"])
+
+    def test_mean_from_legacy_registered_movie_retains_recording_and_method_order(self):
+        registered = self.root / "motion-output"
+        registered.mkdir()
+        path = registered / "Ch2_registered.tif"
+        tifffile.imwrite(path, self.stack, photometric="minisblack")
+        (registered / "map.csv").write_text("source_tiff\n/archive/Recording-003.tif\n")
+        (registered / "motion.json").write_text(json.dumps({
+            "format": "neuro-imaging-tools.motion", "version": 2, "recording": "Recording-003_Cycle00001",
+            "stage_settings": [{"method": "caiman-rigid"}, {"method": "caiman-piecewise"}],
+            "channels": [{"movie": path.name, "frame_map": "map.csv", "channel": "Ch2"}]}))
+        tracks, errors = discover(registered)
+        self.assertFalse(errors)
+        destination = run(plan(tracks, 1, None, ("mean",)), ("mean",), self.root/"out", stage="raw")
+        manifest = json.loads((destination/"neuro_processor_run.json").read_text())
+        entry, = manifest["channels"]
+        self.assertEqual(entry["recording"], "Recording-003")
+        self.assertEqual(entry["source_stage"], "registered")
+        name = "Recording-003_Ch2_registered_caiman-rigid_caiman-piecewise_mean.tif"
+        self.assertEqual(entry["outputs"], [name])
+        np.testing.assert_allclose(tifffile.imread(destination/entry["directory"]/name), self.stack.mean(axis=0))
 
     def test_range_across_chunks(self):
         tracks, errors = discover(self.raw)

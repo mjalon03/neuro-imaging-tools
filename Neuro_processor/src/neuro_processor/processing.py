@@ -2,7 +2,7 @@
 
 from contextlib import contextmanager
 import csv
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -18,6 +18,7 @@ import tifffile
 
 from . import __version__
 from .catalog import Track, check_page
+from .naming import source_name
 
 PRODUCTS = ("mean", "sd", "max", "localcorr", "movie")
 
@@ -166,13 +167,17 @@ def write_tiff(path, data, track, shape, dtype, time_step=None):
                                                                 shape[0] if axes == "TYX" else 1))
 
 
-def run_track(job, products, folder, stage, notify, cancel, cache):
+def run_track(job, products, folder, source, notify, cancel, cache):
     track = job.track
     track.check_sources()
     frames = track.frames[job.start-1:job.end]
-    prefix = f"{folder.name}_{track.channel}_{stage}"
+    base = source
+    if not source.steps and source.stage in {"raw", "unknown"}:
+        base = source.append(source.stage)
+    output_stage = "registered" if source.stage == "registered" else "processed"
+    lineage = {name: base.append(name, stage=output_stage) for name in products}
     summary = Summary(track.shape, set(products))
-    movie = folder / (prefix + "_movie.tif")
+    movie = folder / lineage["movie"].filename(".tif") if "movie" in products else None
     outputs = []
     check = {0, len(frames)-1}
     for i in range(1, len(frames)):
@@ -213,13 +218,13 @@ def run_track(job, products, folder, stage, notify, cancel, cache):
                 pass
     for product, array in summary.maps():
         cancel()
-        path = folder / f"{prefix}_{product}.tif"
+        path = folder / lineage[product].filename(".tif")
         write_tiff(path, array, track, array.shape, array.dtype)
         with tifffile.TiffFile(path) as tif:
             if not np.array_equal(array, tif.pages[0].asarray(), equal_nan=True):
                 raise ValueError(f"Projection read-back failed for {path.name}")
         outputs.append(path.name)
-    table = folder / f"{prefix}_frames.csv"
+    table = folder / base.filename("_frames.csv")
     with table.open("w", encoding="utf-8", newline="") as handle:
         csvout = csv.writer(handle)
         csvout.writerow(("output_frame_1based", "acquisition_frame_1based", "time_seconds",
@@ -227,7 +232,8 @@ def run_track(job, products, folder, stage, notify, cancel, cache):
         for i, frame in enumerate(frames, 1):
             csvout.writerow((i, frame.index, frame.time, str(frame.path), frame.page))
     track.check_sources()
-    return dict(recording=track.name, channel=track.channel, source_stage=stage,
+    return dict(recording=source.original, channel=source.channel, source_stage=source.stage,
+                output_lineage={info.filename(".tif"): asdict(info) for info in lineage.values()},
                 source_directory=str(track.folder), order_source=track.order_source,
                 frame_range_inclusive=[job.start, job.end], acquisition_frames=track.acquisition_count or len(track.frames),
                 movie_axes="TYX", projection_axes="YX", shape_yx=track.shape, source_dtype=str(track.dtype),
@@ -240,8 +246,8 @@ def safe_name(name):
     return re.sub(r"[^\w.-]+", "_", name).strip("._")[:100] or "recording"
 
 
-def run(jobs, products, output, stage="raw", notify=lambda done, total, text: None, cancel=lambda: None, cache=None):
-    if stage not in {"raw", "registered", "unknown"}:
+def run(jobs, products, output, stage="auto", notify=lambda done, total, text: None, cancel=lambda: None, cache=None):
+    if stage not in {"auto", "raw", "registered", "unknown"}:
         raise ValueError("Unknown input stage")
     output = Path(output).resolve()
     output.mkdir(parents=True, exist_ok=True)
@@ -258,8 +264,9 @@ def run(jobs, products, output, stage="raw", notify=lambda done, total, text: No
         for job in jobs:
             cancel()
             key = job.track.folder, job.track.name
+            source = source_name(job.track, stage)
             if key not in folders:
-                base = safe_name(job.track.name)
+                base = safe_name(source.original if source.steps else job.track.name)
                 folder = staging / base
                 suffix = 1
                 while folder.exists():
@@ -269,7 +276,8 @@ def run(jobs, products, output, stage="raw", notify=lambda done, total, text: No
                 folders[key] = folder
             def report(done, message):
                 notify(processed + done, total, f"{job.track.name} · {message}")
-            records.append(run_track(job, channel_products(job.track, products), folders[key], stage, report, cancel, cache))
+            record = run_track(job, channel_products(job.track, products), folders[key], source, report, cancel, cache)
+            records.append(record)
             processed += job.count
         manifest = dict(processor_version=__version__, numpy_version=np.__version__,
                         tifffile_version=tifffile.__version__, created_utc=datetime.now(timezone.utc).isoformat(),

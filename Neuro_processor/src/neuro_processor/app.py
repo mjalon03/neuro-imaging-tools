@@ -40,7 +40,7 @@ class App:
         self.last_run = None
         self.import_location = Path.cwd()
         self.output = tk.StringVar()
-        self.stage = tk.StringVar(value="raw")
+        self.stage = tk.StringVar(value="auto")
         self.start = tk.StringVar(value="1")
         self.end = tk.StringVar()
         self.status = tk.StringVar(value="Add recording folders or TIFF files to begin.")
@@ -94,8 +94,8 @@ class App:
             ttk.Label(rangebar, text=label).pack(side="left")
             ttk.Entry(rangebar, textvariable=var, width=8).pack(side="left", padx=(5, 14))
             var.trace_add("write", self.update)
-        ttk.Label(rangebar, text="Source stage").pack(side="left")
-        ttk.Combobox(rangebar, textvariable=self.stage, values=("raw", "registered", "unknown"),
+        ttk.Label(rangebar, text="Source stage fallback").pack(side="left")
+        ttk.Combobox(rangebar, textvariable=self.stage, values=("auto", "raw", "registered", "unknown"),
                      state="readonly", width=12).pack(side="left", padx=5)
         ttk.Label(options, text="Output folder").grid(row=2, column=0, sticky="w")
         ttk.Entry(options, textvariable=self.output).grid(row=2, column=1, sticky="ew", padx=6)

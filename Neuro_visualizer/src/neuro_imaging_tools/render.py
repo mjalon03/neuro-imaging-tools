@@ -110,6 +110,18 @@ def render_frame(frame, display):
     return Image.fromarray(rgb)
 
 
+def mask_missing_pixels(image, planes):
+    """Show a pixel if at least one displayed channel has a measured value."""
+    if any(plane.dtype.kind != "f" for plane in planes):
+        return image
+    visible = np.isfinite(planes[0])
+    for plane in planes[1:]:
+        visible |= np.isfinite(plane)
+    if not visible.all():
+        image.putalpha(Image.fromarray(visible).convert("L"))
+    return image
+
+
 @lru_cache(maxsize=16)
 def label_mask(label, size, weight, width, height):
     # Rasterize just the glyphs at higher resolution, then filter their edges.
@@ -193,7 +205,13 @@ def draw_scale(image, bar, source_size=None):
     mask = label_mask(f"{bar['lengthUm']:g} µm", max(1, round(bar["labelSizePx"] * sy)), bar["weight"],
                       max(1, round(tw * sx)), max(1, round(th * sy)))
     color = bar["color"]
-    image.paste(color, (round(left * sx), round(top * sy)), mask)
+    position = (round(left * sx), round(top * sy))
+    if image.mode == "RGBA":
+        label = Image.new("RGBA", mask.size, color)
+        label.putalpha(mask)
+        image.alpha_composite(label, position)
+    else:
+        image.paste(color, position, mask)
     x0, y0 = round(x * sx), round(y * sy)
     image.paste(color, (x0, y0, max(x0 + 1, round((x + pixels) * sx)),
                         max(y0 + 1, round((y + thickness) * sy))))
