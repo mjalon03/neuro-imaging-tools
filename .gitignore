@@ -16,3 +16,5 @@ dist/
 *.tif
 *.tiff
 /Neuro_motion_correction/.backends/
+
+/Neuro_ROI/.backends/
